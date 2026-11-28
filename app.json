@@ -28,7 +28,11 @@
           "fineLocationPermission": true
         }
       ]
-    ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "e7ebe69a-5693-47ac-97a7-28f55f24fd1b"
+      }
+    }
   }
 }
-

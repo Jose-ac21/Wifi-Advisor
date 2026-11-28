@@ -1,176 +1,105 @@
 import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { type AppTheme, useThemedStyles } from '../theme';
 
+/** Nota breve de que la recomendación es orientativa + fórmula plegable. */
 export const FormulaExplanationCard: React.FC = () => {
-  const [expanded, setExpanded] = useState(false);
+  const [open, setOpen] = useState(false);
+  const styles = useThemedStyles(makeStyles);
 
   return (
-    <View style={styles.card}>
-      <View style={styles.disclaimerBanner}>
-        <Text style={styles.disclaimerTitle}>
-          Aviso importante: Recomendación orientativa
-        </Text>
-        <Text style={styles.disclaimerBody}>
-          WiFi Advisor compara las redes detectadas según su señal, seguridad y
-          banda de frecuencia. Recuerda que{' '}
-          <Text style={styles.boldText}>
-            una señal fuerte no garantiza que la red tenga acceso a Internet ni
-            que sea segura
-          </Text>
-          .
-        </Text>
-      </View>
+    <View style={styles.wrap}>
+      <Text style={styles.note}>
+        La recomendación es orientativa: una señal fuerte no garantiza Internet
+        ni seguridad.
+      </Text>
 
       <Pressable
-        onPress={() => setExpanded((prev) => !prev)}
-        style={({ pressed }) => [
-          styles.toggleButton,
-          pressed && styles.toggleButtonPressed,
-        ]}
+        onPress={() => setOpen((v) => !v)}
+        hitSlop={8}
         accessibilityRole="button"
-        accessibilityState={{ expanded }}
-        accessibilityLabel="Ver cómo se calcula el puntaje de 0 a 100"
+        accessibilityState={{ expanded: open }}
       >
-        <Text style={styles.toggleButtonText}>
-          {expanded
-            ? 'Ocultar fórmula de puntuación (0 a 100 pts)'
-            : 'Ver cómo se calcula el puntaje (0 a 100 pts)'}
+        <Text style={styles.link}>
+          {open ? 'Ocultar fórmula' : '¿Cómo se calcula el puntaje?'}
         </Text>
-        <Text style={styles.chevron}>{expanded ? '▲' : '▼'}</Text>
       </Pressable>
 
-      {expanded && (
-        <View style={styles.formulaContent}>
-          <Text style={styles.formulaEquation}>
-            Puntaje Total (100) = Señal (60) + Seguridad (30) + Banda (10)
+      {open && (
+        <View style={styles.formula}>
+          <Row label="Señal" value="hasta 60" styles={styles} />
+          <Row label="Seguridad" value="hasta 30" styles={styles} />
+          <Row label="Banda (5 GHz > 2.4 GHz)" value="hasta 10" styles={styles} />
+          <Text style={styles.formulaFoot}>
+            Señal: de −95 dBm (0) a −45 dBm (60). Seguridad: WPA3 30, WPA2 25,
+            WEP 5, abierta 0.
           </Text>
-
-          <View style={styles.factorItem}>
-            <Text style={styles.factorHeader}>
-              1. Intensidad de señal (0 a 60 puntos)
-            </Text>
-            <Text style={styles.factorDescription}>
-              Se normaliza el nivel RSSI entre -95 dBm (0 pts, señal mínima) y
-              -45 dBm o superior (60 pts, señal excelente).
-            </Text>
-          </View>
-
-          <View style={styles.factorItem}>
-            <Text style={styles.factorHeader}>
-              2. Tipo de seguridad (0 a 30 puntos)
-            </Text>
-            <Text style={styles.factorDescription}>
-              • WPA3: 30 pts | WPA2/WPA3: 28 pts | WPA2: 25 pts{'\n'}• WPA: 12
-              pts | WEP: 5 pts | Abierta (sin clave): 0 pts{'\n'}• No
-              disponible: 10 pts
-            </Text>
-          </View>
-
-          <View style={styles.factorItem}>
-            <Text style={styles.factorHeader}>
-              3. Banda de frecuencia (0 a 10 puntos)
-            </Text>
-            <Text style={styles.factorDescription}>
-              • 5 GHz / 6 GHz: 10 pts (menor congestión e interferencia){'\n'}•
-              2.4 GHz: 6 pts (mayor alcance pero más saturación){'\n'}• No
-              disponible: 5 pts
-            </Text>
-          </View>
         </View>
       )}
     </View>
   );
 };
 
-const styles = StyleSheet.create({
-  card: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 14,
-    marginBottom: 14,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-  },
-  disclaimerBanner: {
-    backgroundColor: '#EFF6FF',
-    borderRadius: 12,
-    padding: 12,
-    borderLeftWidth: 4,
-    borderLeftColor: '#2563EB',
-    marginBottom: 10,
-  },
-  disclaimerTitle: {
-    fontSize: 14,
-    fontWeight: '700',
-    color: '#1E3A8A',
-    marginBottom: 4,
-  },
-  disclaimerBody: {
-    fontSize: 13,
-    color: '#1E40AF',
-    lineHeight: 19,
-  },
-  boldText: {
-    fontWeight: '700',
-  },
-  toggleButton: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    backgroundColor: '#F8FAFC',
-    borderRadius: 10,
-    borderWidth: 1,
-    borderColor: '#CBD5E1',
-  },
-  toggleButtonPressed: {
-    backgroundColor: '#F1F5F9',
-  },
-  toggleButtonText: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0F172A',
-    flex: 1,
-    paddingRight: 8,
-  },
-  chevron: {
-    fontSize: 13,
-    color: '#475569',
-    fontWeight: '700',
-  },
-  formulaContent: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#E2E8F0',
-    gap: 10,
-  },
-  formulaEquation: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#0F172A',
-    backgroundColor: '#F1F5F9',
-    padding: 10,
-    borderRadius: 8,
-    textAlign: 'center',
-  },
-  factorItem: {
-    backgroundColor: '#F8FAFC',
-    padding: 10,
-    borderRadius: 8,
-  },
-  factorHeader: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#1E293B',
-    marginBottom: 3,
-  },
-  factorDescription: {
-    fontSize: 12,
-    color: '#475569',
-    lineHeight: 18,
-  },
-});
+const Row = ({
+  label,
+  value,
+  styles,
+}: {
+  label: string;
+  value: string;
+  styles: ReturnType<typeof makeStyles>;
+}) => (
+  <View style={styles.row}>
+    <Text style={styles.rowLabel}>{label}</Text>
+    <Text style={styles.rowValue}>{value}</Text>
+  </View>
+);
 
+const makeStyles = (t: AppTheme) =>
+  StyleSheet.create({
+    wrap: {
+      paddingHorizontal: 4,
+      marginBottom: 16,
+    },
+    note: {
+      fontSize: 13,
+      color: t.colors.muted,
+      lineHeight: 18,
+    },
+    link: {
+      fontSize: 13,
+      color: t.colors.primary,
+      fontWeight: '600',
+      marginTop: 6,
+    },
+    formula: {
+      marginTop: 10,
+      backgroundColor: t.colors.card,
+      borderRadius: 12,
+      padding: 12,
+      gap: 6,
+      borderWidth: t.starfield ? 1 : 0,
+      borderColor: t.colors.border,
+    },
+    row: {
+      flexDirection: 'row',
+      justifyContent: 'space-between',
+      gap: 8,
+    },
+    rowLabel: {
+      fontSize: 14,
+      color: t.colors.text,
+      flexShrink: 1,
+    },
+    rowValue: {
+      fontSize: 14,
+      fontWeight: '600',
+      color: t.colors.text,
+    },
+    formulaFoot: {
+      fontSize: 12,
+      color: t.colors.muted,
+      marginTop: 4,
+      lineHeight: 17,
+    },
+  });

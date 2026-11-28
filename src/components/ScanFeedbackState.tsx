@@ -1,266 +1,138 @@
 import React from 'react';
-import {
-  ActivityIndicator,
-  Linking,
-  Pressable,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
+import { type AppTheme, useTheme, useThemedStyles } from '../theme';
+import type { ScanErrorCode } from '../types';
 import {
   openAndroidLocationSettings,
   openAndroidWifiSettings,
-} from '../services/wifiScanner';
-import type { ScanErrorCode, ScanMode } from '../types/wifi';
+} from '../wifiScanner';
 
 interface ScanFeedbackStateProps {
   scanning: boolean;
   hasScannedOnce: boolean;
-  mode: ScanMode;
   errorCode?: ScanErrorCode;
   errorMessage?: string;
   onRetryScan: () => void;
-  onSwitchToDemo: () => void;
 }
+
+const TITLES: Record<ScanErrorCode, string> = {
+  PERMISSION_DENIED: 'Falta el permiso de ubicación',
+  PERMISSION_BLOCKED: 'Permiso de ubicación bloqueado',
+  WIFI_DISABLED: 'El Wi‑Fi está apagado',
+  LOCATION_DISABLED: 'La ubicación está apagada',
+  NATIVE_MODULE_UNAVAILABLE: 'Escaneo no disponible aquí',
+  THROTTLED: 'Demasiadas búsquedas seguidas',
+  EMPTY_RESULTS: 'No se encontraron redes',
+  UNKNOWN_ERROR: 'No se pudo buscar',
+};
 
 export const ScanFeedbackState: React.FC<ScanFeedbackStateProps> = ({
   scanning,
   hasScannedOnce,
-  mode,
   errorCode,
   errorMessage,
   onRetryScan,
-  onSwitchToDemo,
 }) => {
+  const { theme } = useTheme();
+  const styles = useThemedStyles(makeStyles);
+
   if (scanning) {
     return (
-      <View style={styles.stateCard}>
-        <ActivityIndicator size="large" color="#2563EB" />
-        <Text style={styles.stateTitle}>
-          {mode === 'demo'
-            ? 'Generando escenario de demostración...'
-            : 'Escaneando redes Wi‑Fi cercanas en Android...'}
-        </Text>
-        <Text style={styles.stateDescription}>
-          {mode === 'demo'
-            ? 'Analizando intensidad de señal, seguridad y banda de frecuencia de las redes de prueba.'
-            : 'Consultando el módulo Wi‑Fi del teléfono y calculando el puntaje de cada red detectada.'}
-        </Text>
+      <View style={styles.center}>
+        <ActivityIndicator size="large" color={theme.colors.primary} />
+        <Text style={styles.centerText}>{theme.copy.scanning}</Text>
       </View>
     );
   }
 
-  if (!hasScannedOnce) {
-    return (
-      <View style={styles.stateCard}>
-        <Text style={styles.stateTitle}>Listo para analizar redes</Text>
-        <Text style={styles.stateDescription}>
-          Toca el botón principal{' '}
-          <Text style={styles.boldText}>“Buscar redes”</Text> para detectar,
-          comparar y ordenar las redes según su intensidad de señal, protocolo
-          de seguridad y banda de frecuencia.
-        </Text>
-      </View>
-    );
-  }
+  if (!hasScannedOnce || !errorCode) return null;
 
-  if (!errorCode) {
-    return null;
+  let action: { label: string; onPress: () => void } | null = null;
+  if (errorCode === 'PERMISSION_DENIED' || errorCode === 'PERMISSION_BLOCKED') {
+    action = { label: 'Abrir permisos', onPress: () => Linking.openSettings() };
+  } else if (errorCode === 'WIFI_DISABLED') {
+    action = { label: 'Abrir ajustes de Wi‑Fi', onPress: openAndroidWifiSettings };
+  } else if (errorCode === 'LOCATION_DISABLED' || errorCode === 'EMPTY_RESULTS') {
+    action = { label: 'Abrir ubicación', onPress: openAndroidLocationSettings };
   }
 
   return (
-    <View style={[styles.stateCard, styles.errorCard]}>
-      <Text style={styles.errorTitle}>
-        {errorCode === 'PERMISSION_DENIED' || errorCode === 'PERMISSION_BLOCKED'
-          ? 'Permiso de ubicación requerido por Android'
-          : errorCode === 'WIFI_DISABLED'
-          ? 'El Wi‑Fi del teléfono está apagado'
-          : errorCode === 'LOCATION_DISABLED'
-          ? 'La Ubicación (GPS) está desactivada'
-          : errorCode === 'NATIVE_MODULE_UNAVAILABLE'
-          ? 'Se requiere Development Build para el Escaneo real'
-          : errorCode === 'THROTTLED'
-          ? 'Límite de frecuencia de escaneo de Android'
-          : errorCode === 'EMPTY_RESULTS'
-          ? 'No se encontraron redes Wi‑Fi cercanas'
-          : 'No se pudo completar el escaneo'}
-      </Text>
+    <View style={styles.card}>
+      <Text style={styles.title}>{TITLES[errorCode]}</Text>
+      {!!errorMessage && <Text style={styles.message}>{errorMessage}</Text>}
 
-      <Text style={styles.errorDescription}>{errorMessage}</Text>
-
-      <View style={styles.actionsColumn}>
-        {(errorCode === 'PERMISSION_DENIED' ||
-          errorCode === 'PERMISSION_BLOCKED') && (
-          <Pressable
-            onPress={() => Linking.openSettings()}
-            style={({ pressed }) => [
-              styles.primaryActionBtn,
-              pressed && styles.btnPressed,
-            ]}
-            accessibilityRole="button"
-          >
-            <Text style={styles.primaryActionBtnText}>
-              Abrir permisos de la aplicación
-            </Text>
+      <View style={styles.actions}>
+        {action && (
+          <Pressable onPress={action.onPress} style={styles.btnPrimary} accessibilityRole="button">
+            <Text style={styles.btnPrimaryText}>{action.label}</Text>
           </Pressable>
         )}
-
-        {errorCode === 'WIFI_DISABLED' && (
-          <Pressable
-            onPress={openAndroidWifiSettings}
-            style={({ pressed }) => [
-              styles.primaryActionBtn,
-              pressed && styles.btnPressed,
-            ]}
-            accessibilityRole="button"
-          >
-            <Text style={styles.primaryActionBtnText}>
-              Abrir Ajustes de Wi‑Fi de Android
-            </Text>
-          </Pressable>
-        )}
-
-        {(errorCode === 'LOCATION_DISABLED' ||
-          errorCode === 'EMPTY_RESULTS') && (
-          <Pressable
-            onPress={openAndroidLocationSettings}
-            style={({ pressed }) => [
-              styles.primaryActionBtn,
-              pressed && styles.btnPressed,
-            ]}
-            accessibilityRole="button"
-          >
-            <Text style={styles.primaryActionBtnText}>
-              Abrir Ajustes de Ubicación (GPS)
-            </Text>
-          </Pressable>
-        )}
-
-        <Pressable
-          onPress={onRetryScan}
-          style={({ pressed }) => [
-            styles.secondaryActionBtn,
-            pressed && styles.btnPressed,
-          ]}
-          accessibilityRole="button"
-        >
-          <Text style={styles.secondaryActionBtnText}>
-            Reintentar búsqueda
-          </Text>
+        <Pressable onPress={onRetryScan} style={styles.btnGhost} accessibilityRole="button">
+          <Text style={styles.btnGhostText}>Reintentar</Text>
         </Pressable>
-
-        {mode === 'real' && (
-          <Pressable
-            onPress={onSwitchToDemo}
-            style={({ pressed }) => [
-              styles.demoFallbackBtn,
-              pressed && styles.btnPressed,
-            ]}
-            accessibilityRole="button"
-          >
-            <Text style={styles.demoFallbackBtnText}>
-              Probar en Modo demostración (para exposición)
-            </Text>
-          </Pressable>
-        )}
       </View>
     </View>
   );
 };
 
-const styles = StyleSheet.create({
-  stateCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 20,
-    marginBottom: 16,
-    borderWidth: 1,
-    borderColor: '#E2E8F0',
-    alignItems: 'center',
-  },
-  errorCard: {
-    borderColor: '#FCA5A5',
-    backgroundColor: '#FFFBFB',
-    alignItems: 'stretch',
-  },
-  stateTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: '#0F172A',
-    marginTop: 10,
-    marginBottom: 6,
-    textAlign: 'center',
-  },
-  stateDescription: {
-    fontSize: 14,
-    color: '#475569',
-    textAlign: 'center',
-    lineHeight: 20,
-  },
-  boldText: {
-    fontWeight: '700',
-    color: '#0F172A',
-  },
-  errorTitle: {
-    fontSize: 16,
-    fontWeight: '800',
-    color: '#991B1B',
-    marginBottom: 8,
-  },
-  errorDescription: {
-    fontSize: 14,
-    color: '#7F1D1D',
-    lineHeight: 20,
-    marginBottom: 16,
-  },
-  actionsColumn: {
-    gap: 10,
-  },
-  primaryActionBtn: {
-    minHeight: 48,
-    backgroundColor: '#DC2626',
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  primaryActionBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  secondaryActionBtn: {
-    minHeight: 48,
-    backgroundColor: '#0F172A',
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  secondaryActionBtnText: {
-    color: '#FFFFFF',
-    fontSize: 14,
-    fontWeight: '700',
-  },
-  demoFallbackBtn: {
-    minHeight: 48,
-    backgroundColor: '#FEF3C7',
-    borderWidth: 1,
-    borderColor: '#F59E0B',
-    borderRadius: 12,
-    alignItems: 'center',
-    justifyContent: 'center',
-    paddingHorizontal: 16,
-    paddingVertical: 10,
-  },
-  demoFallbackBtnText: {
-    color: '#92400E',
-    fontSize: 13,
-    fontWeight: '700',
-  },
-  btnPressed: {
-    opacity: 0.85,
-  },
-});
+const makeStyles = (t: AppTheme) =>
+  StyleSheet.create({
+    center: {
+      alignItems: 'center',
+      paddingVertical: 32,
+      gap: 10,
+    },
+    centerText: {
+      fontSize: 15,
+      color: t.colors.muted,
+    },
+    card: {
+      backgroundColor: t.colors.card,
+      borderRadius: 14,
+      padding: 16,
+      marginBottom: 16,
+      borderWidth: t.starfield ? 1 : 0,
+      borderColor: t.colors.border,
+    },
+    title: {
+      fontSize: 16,
+      fontWeight: '700',
+      color: t.colors.text,
+    },
+    message: {
+      fontSize: 14,
+      color: t.colors.muted,
+      marginTop: 4,
+      lineHeight: 20,
+    },
+    actions: {
+      flexDirection: 'row',
+      flexWrap: 'wrap',
+      gap: 8,
+      marginTop: 14,
+    },
+    btnPrimary: {
+      minHeight: 44,
+      paddingHorizontal: 16,
+      borderRadius: 10,
+      backgroundColor: t.colors.primary,
+      justifyContent: 'center',
+    },
+    btnPrimaryText: {
+      color: t.colors.onPrimary,
+      fontSize: 14,
+      fontWeight: '600',
+    },
+    btnGhost: {
+      minHeight: 44,
+      paddingHorizontal: 16,
+      borderRadius: 10,
+      backgroundColor: t.colors.track,
+      justifyContent: 'center',
+    },
+    btnGhostText: {
+      color: t.colors.text,
+      fontSize: 14,
+      fontWeight: '600',
+    },
+  });

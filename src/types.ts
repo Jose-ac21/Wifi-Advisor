@@ -1,5 +1,3 @@
-export type ScanMode = 'demo' | 'real';
-
 export type SecurityType =
   | 'WPA3'
   | 'WPA2/WPA3'
@@ -28,10 +26,6 @@ export interface RawWifiNetwork {
   capabilities: string | null;
   /** Frecuencia en MHz (ej. 2412, 5180) o null si el dispositivo no la reporta */
   frequency: number | null;
-  /** Indica si proviene del modo demostración */
-  isDemo: boolean;
-  /** Nota descriptiva opcional (usada en el modo demostración para la exposición) */
-  demoQualityDescription?: string;
 }
 
 export interface ScoreBreakdown {
@@ -90,9 +84,7 @@ export type ScanErrorCode =
 export interface ScanResultPayload {
   networks: RawWifiNetwork[];
   timestamp: string;
-  isDemo: boolean;
   warningMessage?: string;
   errorCode?: ScanErrorCode;
   errorMessage?: string;
 }
-

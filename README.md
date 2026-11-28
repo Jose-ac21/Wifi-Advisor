@@ -1,127 +1,90 @@
 # WiFi Advisor — Analizador y Comparador Orientativo de Redes Wi‑Fi (Android)
 
-**WiFi Advisor** es una aplicación móvil académica desarrollada para **Android** con **React Native, Expo y TypeScript**. Su propósito es detectar redes Wi‑Fi cercanas cuando el hardware y los permisos de Android lo permiten, evaluarlas mediante una fórmula transparente de **0 a 100 puntos**, compararlas visualmente en un gráfico de barras y ofrecer una recomendación orientativa explicando qué factores influyeron en cada calificación.
+**WiFi Advisor** es una aplicación móvil académica desarrollada para **Android** con **React Native, Expo y TypeScript**. Detecta las redes Wi‑Fi reales cercanas en tu teléfono Android, las evalúa con una fórmula transparente de **0 a 100 puntos**, las compara en una gráfica de barras vertical y recomienda cuál conviene probar.
 
 ---
 
 ## 1. ¿Qué hace la aplicación?
 
 1. **Estado actual del Wi‑Fi del teléfono**:
-   - Muestra si la antena Wi‑Fi está encendida o apagada, si el teléfono está conectado a una red, el nombre de la red actual (SSID), la dirección IP local y si existe acceso verificado a Internet (usando `expo-network` exclusivamente para el estado de la conexión actual y el módulo nativo para el SSID).
-   - Si algún dato no es entregado por la versión de Android o por falta de permisos, muestra explícitamente **“No disponible”** en lugar de inventarlo.
+   - Muestra si la antena Wi‑Fi está encendida o apagada, la red actual (SSID), la dirección IP local y si hay acceso a Internet (usando `expo-network` y el módulo nativo en Android).
+   - Si Android o el entorno actual restringen algún dato, muestra **“No disponible”** en lugar de inventarlo.
 
-2. **Doble modo de operación (`Modo demostración` y `Escaneo real`)**:
-   - **Modo demostración**: Funciona sin permisos de ubicación, sin conexión a Internet y en cualquier entorno (incluido Expo Go). Incluye **6 redes ficticias** con características variadas (red óptima WPA3 en 5 GHz, red buena WPA2/WPA3, red estándar en 2.4 GHz, red abierta con señal muy fuerte pero riesgosa, red obsoleta WEP y red con señal muy débil). Identifica claramente en pantalla que se trata de datos de demostración.
-   - **Escaneo real**: Utiliza `react-native-wifi-reborn` sobre una **Development Build de Android** para consultar las redes Wi‑Fi reales cercanas, manejando permisos en tiempo de ejecución, GPS apagado, Wi‑Fi desactivado, lista vacía y restricciones de frecuencia de escaneo de Android.
+2. **Escaneo real de redes cercanas en Android**:
+   - Utiliza `react-native-wifi-reborn` en una **Development Build / APK de Android** para escanear las redes reales alrededor del teléfono.
+   - Maneja permisos de ubicación denegados o bloqueados, GPS apagado, Wi‑Fi desactivado, lista vacía y el límite de frecuencia de escaneo de Android 9+ (*throttling*).
 
 3. **Fórmula de recomendación explicable (0 a 100 puntos)**:
    $$\text{Puntaje Total (100)} = \text{Señal (0–60)} + \text{Seguridad (0–30)} + \text{Banda (0–10)}$$
-   - **Intensidad de señal (hasta 60 pts)**: Escala lineal desde `-95 dBm` (0 pts) hasta `-45 dBm` o superior (60 pts).
+   - **Intensidad de señal (hasta 60 pts)**: escala lineal de `-95 dBm` (0 pts) a `-45 dBm` (60 pts).
    - **Tipo de seguridad (hasta 30 pts)**: `WPA3` (30 pts), `WPA2/WPA3` (28 pts), `WPA2` (25 pts), `WPA` (12 pts), `WEP` (5 pts), `Abierta` (0 pts), `No disponible` (10 pts).
-   - **Banda de frecuencia (hasta 10 pts)**: `5 GHz / 6 GHz` (10 pts por menor interferencia), `2.4 GHz` (6 pts), `No disponible` (5 pts).
-   - Junto a cada red se desglosan los puntos obtenidos, los factores que influyeron y una etiqueta (`Recomendada`, `Buena opción`, `Opción aceptable`, `Riesgo de seguridad` o `Señal débil`).
+   - **Banda de frecuencia (hasta 10 pts)**: `5 GHz / 6 GHz` (10 pts), `2.4 GHz` (6 pts), `No disponible` (5 pts).
 
-4. **Gráfico de barras comparativo**:
-   - Permite alternar entre **Puntaje total (0–100)** e **Intensidad de señal (dBm / %)** con nombres completos y etiquetas legibles en pantallas pequeñas y con tamaño de texto grande.
+4. **Gráfica de barras vertical y menú de temas**:
+   - Permite alternar entre **Puntaje (0–100)** y **Señal (dBm)** con nombres legibles en la leyenda inferior.
+   - Botón **“Tema”** arriba a la derecha para cambiar el diseño entre **Claro**, **Oscuro** y **Star Wars** (con fondo espacial estrellado y barras en forma de sables de luz).
 
 5. **Conexión controlada por el usuario**:
-   - Nunca conecta automáticamente al usuario.
-   - Al tocar **“Conectar / Opciones de conexión”**, abre un cuadro de confirmación explícito que advierte si la red es insegura, explica las políticas de Android 10+ y ofrece acceso directo a los **Ajustes de Wi‑Fi de Android** (además del diálogo nativo cuando se ejecuta en la compilación de desarrollo).
+   - Nunca conecta automáticamente. Al tocar una red y elegir **“Conectar…”**, muestra una hoja de confirmación con advertencia si la red es insegura y acceso directo a los **Ajustes de Wi‑Fi de Android**.
 
 ---
 
-## 2. Cómo iniciar el proyecto
+## 2. Estructura del código
 
-### Requisitos previos
-- **Node.js** 18 o superior.
-- **Teléfonos o emulador Android** (Android Studio / SDK de Android instalado si vas a compilar localmente).
+```
+Checao/
+├── App.tsx                 # Pantalla principal
+├── app.json / eas.json     # Configuración de Expo, permisos Android y build APK
+├── package.json            # Dependencias del proyecto
+└── src/
+    ├── types.ts            # Tipos de datos
+    ├── scoring.ts          # Fórmula de puntaje de 0 a 100
+    ├── wifiScanner.ts      # Escaneo real en Android y estado actual
+    ├── theme/              # Temas Claro, Oscuro y Star Wars
+    └── components/         # Gráfica, tarjetas, menú de temas y modales
+```
 
-### Instalación de dependencias
-En la carpeta raíz del proyecto, ejecuta:
+---
 
+## 3. Cómo ejecutar e instalar en Android
+
+### Instalar dependencias
 ```bash
 npm install
 ```
 
-Para iniciar el servidor de desarrollo de Expo:
+> **Nota sobre Expo Go**: El escaneo real de redes Wi‑Fi usa el módulo nativo `react-native-wifi-reborn`, que **no está incluido en Expo Go** ni en el navegador web. Para probar la interfaz visual en PC puedes usar `npm run web`, pero para escanear redes reales necesitas compilar la app para Android como se indica abajo.
 
-```bash
-npx expo start
-```
+### Opción A: Generar el archivo `.apk` con EAS Build (Sin Android Studio)
+1. Inicia sesión en Expo y genera el APK usando el perfil `preview` de `eas.json`:
+   ```bash
+   npx eas-cli login
+   npx eas-cli build --platform android --profile preview
+   ```
+2. Descarga e instala el `.apk` en tu teléfono Android.
 
-> **Nota importante sobre Expo Go vs. Development Build**:
-> - En **Expo Go** puedes probar de inmediato toda la interfaz, el estado de red actual (`expo-network`), el gráfico comparativo y el **Modo demostración**.
-> - El **Escaneo real** de redes Wi‑Fi cercanas en Android requiere código nativo (`react-native-wifi-reborn` / `Android WifiManager`), el cual **no está incluido dentro de Expo Go**. Para usar el **Escaneo real**, debes ejecutar una **Development Build** (compilación de desarrollo) en Android como se explica a continuación.
-
----
-
-## 3. Cómo crear y ejecutar la Development Build en Android (para Escaneo real)
-
-Tienes dos formas de generar y ejecutar la compilación nativa de desarrollo en un teléfono Android:
-
-### Opción A: Compilación local directa por USB (Recomendada si tienes Android Studio)
-1. Conecta tu teléfono Android por cable USB con la **Depuración por USB** activada (en *Opciones de desarrollador*).
-2. Ejecuta en la terminal:
+### Opción B: Instalar por cable USB (Con Android Studio instalado)
+1. Activa la **Depuración por USB** en tu teléfono y conéctalo a la PC.
+2. Ejecuta:
    ```bash
    npx expo run:android
    ```
-3. Este comando genera la carpeta nativa `android/` (usando el plugin de configuración de `react-native-wifi-reborn` declarado en `app.json`), compila el APK de desarrollo e instala **WiFi Advisor** en tu teléfono con el módulo nativo de Wi‑Fi activo.
-
-### Opción B: Compilación en la nube con EAS Build (Sin instalar Android Studio)
-1. Instala EAS CLI e inicia sesión en tu cuenta de Expo:
-   ```bash
-   npm install -g eas-cli
-   eas login
-   ```
-2. Genera el APK de desarrollo usando el perfil `development` ya configurado en `eas.json`:
-   ```bash
-   eas build --platform android --profile development
-   ```
-3. Descarga e instala el archivo `.apk` generado en tu teléfono Android y luego ejecuta `npx expo start --dev-client`.
 
 ---
 
-## 4. Permisos de Android utilizados y por qué
+## 4. Permisos de Android utilizados
 
-La aplicación declara en `app.json` y solicita en tiempo de ejecución los siguientes permisos:
-
-| Permiso de Android | ¿Por qué es necesario? |
+| Permiso | Motivo |
 | :--- | :--- |
-| `ACCESS_WIFI_STATE` | Permite consultar si el adaptador Wi‑Fi está encendido y leer la información de las redes detectadas. |
-| `CHANGE_WIFI_STATE` | Requerido por `WifiManager.startScan()` en Android para solicitar un nuevo barrido de redes cercanas y gestionar sugerencias/conexiones Wi‑Fi. |
-| `ACCESS_NETWORK_STATE` / `CHANGE_NETWORK_STATE` | Usados por `expo-network` y el módulo Wi‑Fi para verificar si la conexión actual tiene salida a Internet. |
-| `ACCESS_FINE_LOCATION` y `ACCESS_COARSE_LOCATION` | **Exigidos por el sistema operativo Android (desde Android 6.0+ y de forma estricta en Android 10+)** para poder recibir la lista de redes Wi‑Fi cercanas (`ScanResult`) y leer el SSID actual. Android considera que los nombres y direcciones MAC (BSSID) de los routers cercanos pueden usarse para geolocalizar el dispositivo, por lo que bloquea el escaneo si el usuario no concede permiso de Ubicación precisa. |
+| `ACCESS_WIFI_STATE` / `CHANGE_WIFI_STATE` | Consultar el estado del adaptador Wi‑Fi y solicitar el escaneo de redes cercanas. |
+| `ACCESS_NETWORK_STATE` / `CHANGE_NETWORK_STATE` | Verificar el estado de la conexión actual y salida a Internet. |
+| `ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION` | Exigidos por Android (6.0+) para poder listar redes Wi‑Fi cercanas y obtener el SSID actual. |
 
 ---
 
-## 5. Limitaciones del escaneo en Android y de la recomendación
+## 5. Limitaciones técnicas
 
-Es importante mencionar estas limitaciones técnicas durante la exposición académica:
-
-1. **Restricción de frecuencia de escaneo (Android Scan Throttling)**:
-   - Desde **Android 9 (Pie)** en adelante, el sistema operativo limita a las aplicaciones en primer plano a un máximo de **4 escaneos activos cada 2 minutos** para ahorrar batería.
-   - Si se supera ese límite, **WiFi Advisor** lo detecta, muestra los resultados más recientes almacenados por Android y presenta un aviso explicativo en pantalla.
-2. **Ubicación (GPS) encendida obligatoria**:
-   - En Android, además de conceder el permiso a la app, el interruptor general de **Ubicación (GPS)** del teléfono debe estar encendido. Si está apagado, Android devuelve una lista vacía o un error de ubicación; la app ofrece un botón directo para abrir los Ajustes de Ubicación.
-3. **La recomendación es orientativa (Señal $\neq$ Internet o Seguridad)**:
-   - Un escaneo pasivo de Wi‑Fi solo lee las tramas *Beacon* que emiten los routers cercanos (intensidad en dBm, cifrado anunciado y frecuencia en MHz).
-   - **No es técnicamente posible medir la velocidad real de descarga ni saber si un router ajeno tiene salida real a Internet sin conectarse antes a él**. Por ello, la app nunca inventa velocidades ni garantiza acceso a Internet en redes no conectadas.
-   - Una red abierta puede tener una señal excelente (`-50 dBm`), pero recibe `0/30` puntos en seguridad porque el tráfico viaja sin cifrar.
-4. **Restricciones de conexión en Android 10+ (API 29+)**:
-   - Por motivos de seguridad, Android 10+ impide que las aplicaciones cambien silenciosamente la red Wi‑Fi global del teléfono. Por ello, la app solicita confirmación explícita del usuario y facilita un botón directo para abrir los **Ajustes de Wi‑Fi de Android**.
-
----
-
-## 6. Cómo activar el Modo demostración para la exposición
-
-Para realizar una presentación fluida en el aula o auditorio (incluso sin cobertura Wi‑Fi o sin conceder permisos):
-
-1. Abre la aplicación **WiFi Advisor**.
-2. En la sección **“Modo de operación”** de la pantalla de inicio, asegúrate de que esté seleccionado el botón **“Modo demostración”** (viene seleccionado por defecto al abrir la app).
-3. Toca el botón azul principal **“Buscar redes”**.
-4. Tras una breve animación de análisis, verás:
-   - El aviso amarillo **“Mostrando: DATOS DE DEMOSTRACIÓN (Redes ficticias)”**.
-   - La recomendación principal (`Campus_Academico_5G` con `96/100 pts`).
-   - El **gráfico de barras comparativo** donde puedes alternar en vivo entre **Puntaje** y **Señal** (ideal para mostrar cómo `Cafeteria_Invitados_Libre` tiene un 90% de señal pero baja a 56 puntos por ser una red abierta).
-   - Las 6 tarjetas ordenadas con el desglose matemático exacto y los factores explicativos de cada red.
-
+- **Frecuencia de escaneo (Android 9+)**: Android limita a 4 escaneos cada 2 minutos en primer plano. Si ocurre, la app muestra un aviso y usa la lista más reciente del sistema.
+- **Ubicación (GPS) encendida**: Si el GPS del teléfono está apagado, Android devuelve una lista vacía.
+- **Señal ≠ Internet o Seguridad**: Sin conectarse a una red no es posible medir su velocidad ni comprobar si tiene salida a Internet; por eso la recomendación es orientativa.
+- **Conexión en Android 10+**: Por políticas del sistema, algunas redes requieren conectarse manualmente desde los **Ajustes de Wi‑Fi**.

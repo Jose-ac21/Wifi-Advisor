@@ -6,12 +6,11 @@ import {
   Platform,
 } from 'react-native';
 import * as Network from 'expo-network';
-import { DEMO_WIFI_NETWORKS } from '../data/demoNetworks';
 import type {
   CurrentWifiStatus,
   RawWifiNetwork,
   ScanResultPayload,
-} from '../types/wifi';
+} from './types';
 
 interface NativeWifiEntry {
   SSID?: string;
@@ -39,14 +38,12 @@ interface WifiRebornModule {
 /**
  * Obtiene de forma segura la instancia de react-native-wifi-reborn
  * únicamente si el módulo nativo está compilado en la app (Development Build / APK).
- * En Expo Go devuelve null para evitar cierres inesperados y mostrar una guía clara.
  */
 function getNativeWifiManager(): WifiRebornModule | null {
   if (Platform.OS !== 'android') {
     return null;
   }
   try {
-    // Verificamos si el módulo nativo existe en el bridge de React Native
     const hasNativeBridge = Boolean(
       NativeModules?.WifiManager || NativeModules?.RNWifi
     );
@@ -73,10 +70,8 @@ export function isNativeWifiScanAvailable(): boolean {
 }
 
 /**
- * Consulta el estado de la conexión actual del teléfono combinando:
- * - `expo-network`: para saber si hay conexión Wi-Fi activa, IP local y salida a Internet.
- * - `react-native-wifi-reborn` (si está disponible y con permisos): para saber si el interruptor Wi-Fi está encendido y el SSID actual.
- * Nunca inventa datos: si el sistema o la versión de Android restringe un valor, devuelve "No disponible".
+ * Consulta el estado de la conexión actual del teléfono combinando `expo-network`
+ * y `react-native-wifi-reborn` (si está disponible). Nunca inventa datos.
  */
 export async function fetchCurrentWifiStatus(): Promise<CurrentWifiStatus> {
   let isConnectedToWifi = false;
@@ -133,7 +128,6 @@ export async function fetchCurrentWifiStatus(): Promise<CurrentWifiStatus> {
       }
     }
   } else if (isConnectedToWifi) {
-    // Si estamos conectados por Wi-Fi sabemos que el adaptador Wi-Fi está activo
     wifiEnabled = true;
   }
 
@@ -164,7 +158,7 @@ export async function fetchCurrentWifiStatus(): Promise<CurrentWifiStatus> {
 
 /**
  * Solicita los permisos de ubicación en tiempo de ejecución requeridos por Android
- * para poder escanear redes Wi-Fi cercanas (ACCESS_FINE_LOCATION y ACCESS_COARSE_LOCATION).
+ * para poder escanear redes Wi-Fi cercanas.
  */
 export async function requestAndroidWifiScanPermissions(): Promise<{
   granted: boolean;
@@ -193,11 +187,9 @@ export async function requestAndroidWifiScanPermissions(): Promise<{
       return { granted: true, blocked: false };
     }
 
-    const isBlocked =
-      fineResult === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN;
     return {
       granted: false,
-      blocked: isBlocked,
+      blocked: fineResult === PermissionsAndroid.RESULTS.NEVER_ASK_AGAIN,
     };
   } catch {
     return { granted: false, blocked: false };
@@ -205,31 +197,8 @@ export async function requestAndroidWifiScanPermissions(): Promise<{
 }
 
 /**
- * Ejecuta la búsqueda en "Modo demostración".
- * No requiere permisos ni conexión a Internet. Simula una breve pausa de escaneo
- * para que la experiencia sea clara durante la exposición académica.
- */
-export async function runDemoWifiScan(): Promise<ScanResultPayload> {
-  await new Promise((resolve) => setTimeout(resolve, 750));
-
-  const now = new Date();
-  const timeStr = now.toLocaleTimeString('es-ES', {
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-  });
-
-  return {
-    networks: DEMO_WIFI_NETWORKS.map((net) => ({ ...net })),
-    timestamp: timeStr,
-    isDemo: true,
-  };
-}
-
-/**
- * Normaliza la respuesta cruda de `react-native-wifi-reborn` (que en distintas versiones
- * puede devolver un arreglo de objetos o un JSON string) y agrupa por SSID conservando
- * el punto de acceso con mejor señal cuando hay repetidores con el mismo nombre.
+ * Normaliza la respuesta cruda de `react-native-wifi-reborn` y agrupa por SSID
+ * conservando el punto de acceso con mejor señal cuando hay repetidores.
  */
 function normalizeNativeWifiList(
   rawList: NativeWifiEntry[] | string
@@ -270,7 +239,6 @@ function normalizeNativeWifiList(
         ? entry.capabilities.trim()
         : null;
 
-    // Clave por SSID visible (o por BSSID si es red oculta) para evitar duplicados confusos de repetidores
     const key =
       ssid !== 'Red oculta (SSID no disponible)'
         ? `ssid:${ssid}`
@@ -285,10 +253,8 @@ function normalizeNativeWifiList(
         rssi,
         capabilities,
         frequency,
-        isDemo: false,
       });
     } else {
-      // Conservamos el repetidor con señal más fuerte
       const existingRssi = existing.rssi ?? -120;
       const candidateRssi = rssi ?? -120;
       if (candidateRssi > existingRssi) {
@@ -299,7 +265,6 @@ function normalizeNativeWifiList(
           rssi,
           capabilities,
           frequency,
-          isDemo: false,
         });
       }
     }
@@ -309,15 +274,7 @@ function normalizeNativeWifiList(
 }
 
 /**
- * Ejecuta el "Escaneo real" de redes Wi-Fi cercanas en Android.
- * Maneja detalladamente todos los casos reales:
- * - Módulo nativo no disponible (por ejemplo, si se abre en Expo Go en vez de Development Build).
- * - Permiso de ubicación denegado o bloqueado permanentemente.
- * - Interruptor Wi-Fi apagado.
- * - Ubicación (GPS) del sistema desactivada (exigida por Android 6+ para ver redes Wi-Fi).
- * - Restricción de frecuencia de escaneo de Android 9+ (throttling de 4 escaneos cada 2 minutos),
- *   recurriendo a la caché del sistema si el escaneo activo es limitado por Android.
- * - Lista vacía de resultados.
+ * Ejecuta el escaneo real de redes Wi-Fi cercanas en Android.
  */
 export async function runRealWifiScan(): Promise<ScanResultPayload> {
   const now = new Date();
@@ -332,45 +289,41 @@ export async function runRealWifiScan(): Promise<ScanResultPayload> {
     return {
       networks: [],
       timestamp: timeStr,
-      isDemo: false,
       errorCode: 'NATIVE_MODULE_UNAVAILABLE',
       errorMessage:
-        'El módulo nativo de escaneo Wi‑Fi (react-native-wifi-reborn) no está disponible en este entorno (por ejemplo, Expo Go). Para usar el Escaneo real en Android debes ejecutar una compilación de desarrollo (Development Build) con "npx expo run:android". Mientras tanto, puedes usar el Modo demostración.',
+        'El escaneo real solo funciona en la app instalada en Android (no en Expo Go ni en el navegador).',
     };
   }
 
-  // 1. Solicitar permisos de ubicación en Android
   const permStatus = await requestAndroidWifiScanPermissions();
   if (!permStatus.granted) {
     return {
       networks: [],
       timestamp: timeStr,
-      isDemo: false,
       errorCode: permStatus.blocked ? 'PERMISSION_BLOCKED' : 'PERMISSION_DENIED',
       errorMessage: permStatus.blocked
-        ? 'El permiso de ubicación fue bloqueado permanentemente. Android exige este permiso para detectar redes Wi‑Fi cercanas. Ábrelo desde los Ajustes de la aplicación para habilitarlo.'
-        : 'Permiso de ubicación denegado. Android requiere permiso de ubicación precisa para escanear redes Wi‑Fi cercanas porque los puntos de acceso permiten inferir la posición del teléfono.',
+        ? 'Activa el permiso de ubicación desde los ajustes de la app. Android lo exige para ver redes cercanas.'
+        : 'Android pide el permiso de ubicación para mostrar las redes Wi‑Fi cercanas.',
     };
   }
 
-  // 2. Comprobar si el Wi-Fi del teléfono está encendido
+
+
+
   try {
     const enabled = await wifiManager.isEnabled();
     if (enabled === false) {
       return {
         networks: [],
         timestamp: timeStr,
-        isDemo: false,
         errorCode: 'WIFI_DISABLED',
-        errorMessage:
-          'El Wi‑Fi del teléfono está apagado. Enciende el Wi‑Fi en los ajustes de tu dispositivo Android e inténtalo de nuevo.',
+        errorMessage: 'Enciende el Wi‑Fi e inténtalo de nuevo.',
       };
     }
   } catch {
-    // Continuar si isEnabled no es soportado en alguna versión específica
+    // Continuar si isEnabled no es soportado
   }
 
-  // 3. Ejecutar reScanAndLoadWifiList y manejar throttling o ubicación apagada
   try {
     const rawScan = await wifiManager.reScanAndLoadWifiList();
     const networks = normalizeNativeWifiList(rawScan);
@@ -379,24 +332,21 @@ export async function runRealWifiScan(): Promise<ScanResultPayload> {
       return {
         networks: [],
         timestamp: timeStr,
-        isDemo: false,
         errorCode: 'EMPTY_RESULTS',
         errorMessage:
-          'No se encontraron redes Wi‑Fi cercanas. Verifica que la Ubicación (GPS) del teléfono esté activada en la barra de estado de Android, ya que sin ella Android devuelve una lista vacía.',
+          'Revisa que la ubicación del teléfono esté activada; sin ella Android devuelve la lista vacía.',
       };
     }
 
     return {
       networks,
       timestamp: timeStr,
-      isDemo: false,
     };
   } catch (err: unknown) {
     const rawMsg =
       err instanceof Error ? err.message : String(err ?? 'Error desconocido');
     const lowerMsg = rawMsg.toLowerCase();
 
-    // Detectar si el servicio de Ubicación (GPS) de Android está apagado
     if (
       lowerMsg.includes('location') ||
       lowerMsg.includes('gps') ||
@@ -405,14 +355,12 @@ export async function runRealWifiScan(): Promise<ScanResultPayload> {
       return {
         networks: [],
         timestamp: timeStr,
-        isDemo: false,
         errorCode: 'LOCATION_DISABLED',
         errorMessage:
-          'La Ubicación (GPS) del teléfono está desactivada. Desde Android 6.0+, el sistema operativo exige que el servicio de Ubicación esté encendido para listar redes Wi‑Fi cercanas.',
+          'Android necesita la ubicación encendida para listar redes Wi‑Fi.',
       };
     }
 
-    // Intentar recuperar la última lista en caché si Android aplicó restricción de frecuencia (throttling)
     try {
       const cachedRaw = await wifiManager.loadWifiList();
       const cachedNetworks = normalizeNativeWifiList(cachedRaw);
@@ -421,13 +369,12 @@ export async function runRealWifiScan(): Promise<ScanResultPayload> {
         return {
           networks: cachedNetworks,
           timestamp: timeStr,
-          isDemo: false,
           warningMessage:
-            'Aviso de Android: El sistema limitó la frecuencia de escaneo activo (Android 9+ permite máximo 4 escaneos cada 2 minutos). Se muestran los resultados más recientes reportados por el teléfono.',
+            'Android limita los escaneos (4 cada 2 min). Se muestran los últimos resultados.',
         };
       }
     } catch {
-      // Si tampoco hay caché disponible, devolvemos el error explicativo
+      // Sin caché disponible
     }
 
     if (
@@ -438,32 +385,29 @@ export async function runRealWifiScan(): Promise<ScanResultPayload> {
       return {
         networks: [],
         timestamp: timeStr,
-        isDemo: false,
         errorCode: 'THROTTLED',
         errorMessage:
-          'Android limitó temporalmente el escaneo (máximo 4 búsquedas cada 2 minutos en primer plano). Espera unos segundos y vuelve a tocar "Buscar redes".',
+          'Android permite 4 búsquedas cada 2 minutos. Espera un momento y vuelve a intentar.',
       };
     }
 
     return {
       networks: [],
       timestamp: timeStr,
-      isDemo: false,
       errorCode: 'UNKNOWN_ERROR',
-      errorMessage: `No fue posible completar el escaneo en Android (${rawMsg}). Verifica que el Wi‑Fi y la Ubicación estén encendidos.`,
+      errorMessage: `Revisa que el Wi‑Fi y la ubicación estén encendidos. (${rawMsg})`,
     };
   }
 }
 
 /**
  * Abre directamente la pantalla de Ajustes de Wi-Fi del sistema Android.
- * Si el intent específico falla en algún fabricante, abre los Ajustes generales.
  */
 export async function openAndroidWifiSettings(): Promise<void> {
   if (Platform.OS === 'web') {
     Alert.alert(
       'Ajustes de Wi‑Fi (Android)',
-      'En un teléfono Android, este botón abre directamente los Ajustes de Wi‑Fi del sistema (android.settings.WIFI_SETTINGS).'
+      'En un teléfono Android, este botón abre directamente los Ajustes de Wi‑Fi del sistema.'
     );
     return;
   }
@@ -489,7 +433,7 @@ export async function openAndroidLocationSettings(): Promise<void> {
   if (Platform.OS === 'web') {
     Alert.alert(
       'Ajustes de Ubicación (Android)',
-      'En un teléfono Android, este botón abre directamente los Ajustes de Ubicación / GPS del sistema (android.settings.LOCATION_SOURCE_SETTINGS).'
+      'En un teléfono Android, este botón abre directamente los Ajustes de Ubicación / GPS del sistema.'
     );
     return;
   }
@@ -510,8 +454,6 @@ export async function openAndroidLocationSettings(): Promise<void> {
 
 /**
  * Intenta conectar a una red Wi-Fi únicamente bajo confirmación explícita del usuario.
- * Respeta las restricciones de Android 10+ (API 29+) e informa con honestidad si el
- * sistema requiere realizar la conexión desde los Ajustes de Wi-Fi del teléfono.
  */
 export async function attemptExplicitWifiConnection(params: {
   ssid: string;
@@ -527,7 +469,7 @@ export async function attemptExplicitWifiConnection(params: {
     return {
       success: false,
       message:
-        'El módulo nativo no está activo en este entorno. Usa el botón "Abrir ajustes de Wi‑Fi" para conectarte desde el sistema Android.',
+        'El módulo nativo no está activo en este entorno. Usa "Abrir ajustes de Wi‑Fi".',
     };
   }
 
@@ -540,15 +482,13 @@ export async function attemptExplicitWifiConnection(params: {
     );
     return {
       success: true,
-      message: `Android procesó la solicitud de conexión a "${params.ssid}". Verifica en la barra de estado si la conexión quedó establecida.`,
+      message: `Android procesó la solicitud para "${params.ssid}". Verifica en la barra de estado si quedó conectada.`,
     };
   } catch (err: unknown) {
     const detail = err instanceof Error ? err.message : String(err ?? '');
     return {
       success: false,
-      message:
-        `No se pudo completar la conexión directa desde la app (${detail || 'restricción del sistema Android 10+'}). ` +
-        'Por políticas de seguridad de Android, algunas redes requieren conectarse manualmente desde los Ajustes de Wi‑Fi del teléfono.',
+      message: `No se pudo conectar desde la app (${detail || 'restricción de Android 10+'}). Puedes conectarte desde los Ajustes de Wi‑Fi.`,
     };
   }
 }

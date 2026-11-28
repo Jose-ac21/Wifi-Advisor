@@ -5,7 +5,7 @@ import type {
   ScoreBreakdown,
   ScoredWifiNetwork,
   SecurityType,
-} from '../types/wifi';
+} from './types';
 
 /**
  * Analiza la cadena de capacidades (capabilities) que entrega Android WifiManager
@@ -127,11 +127,7 @@ export function parseFrequencyBand(frequency: number | null | undefined): {
 }
 
 /**
- * Convierte el nivel RSSI (dBm) en:
- * - Porcentaje estimado (0 a 100%)
- * - Puntaje de señal (0 a 60 puntos)
- * - Etiqueta de calidad estimada en español
- *
+ * Convierte el nivel RSSI (dBm) en porcentaje (0-100), puntaje (0-60) y etiqueta legible.
  * Escala lineal entre -95 dBm (0%) y -45 dBm (100%).
  */
 export function evaluateSignal(rssi: number | null | undefined): {
@@ -148,7 +144,7 @@ export function evaluateSignal(rssi: number | null | undefined): {
   }
 
   const clamped = Math.max(-95, Math.min(-45, rssi));
-  const normalized = (clamped - -95) / (-45 - -95); // 0.0 a 1.0
+  const normalized = (clamped - -95) / (-45 - -95);
   const percentage = Math.round(normalized * 100);
   const points = Math.round(normalized * 60);
 
@@ -159,8 +155,6 @@ export function evaluateSignal(rssi: number | null | undefined): {
     qualityLabel = 'Buena';
   } else if (rssi >= -77) {
     qualityLabel = 'Regular';
-  } else {
-    qualityLabel = 'Débil';
   }
 
   return {
@@ -171,8 +165,7 @@ export function evaluateSignal(rssi: number | null | undefined): {
 }
 
 /**
- * Evalúa y ordena una lista de redes Wi-Fi calculando su puntaje de 0 a 100
- * mediante la fórmula transparente:
+ * Evalúa y ordena las redes Wi-Fi con la fórmula:
  *   Puntaje Total (0-100) = Señal (0-60) + Seguridad (0-30) + Banda (0-10)
  */
 export function scoreAndRankNetworks(
@@ -196,49 +189,31 @@ export function scoreAndRankNetworks(
       total,
     };
 
-    const factors: string[] = [];
+    const factors: string[] = [
+      net.rssi !== null && net.rssi !== undefined
+        ? `Señal ${signal.qualityLabel.toLowerCase()} (${net.rssi} dBm)`
+        : 'Señal no disponible',
+      security.type === 'Abierta'
+        ? 'Sin contraseña: el tráfico no va cifrado'
+        : security.type === 'WEP'
+        ? 'Cifrado WEP obsoleto'
+        : security.type === 'No disponible'
+        ? 'Seguridad no disponible'
+        : `Cifrado ${security.type}`,
+      freq.band === 'No disponible'
+        ? 'Banda no disponible'
+        : freq.band === '2.4 GHz'
+        ? 'Banda 2.4 GHz: más alcance, más interferencia'
+        : `Banda ${freq.band}: menos interferencia`,
+    ];
 
-    // Factor 1: Intensidad de señal
-    if (net.rssi !== null && net.rssi !== undefined) {
-      factors.push(
-        `Intensidad de señal ${signal.qualityLabel.toLowerCase()} (${net.rssi} dBm / ${signal.percentage}%): aporta +${signal.points} de 60 pts.`
-      );
-    } else {
-      factors.push('Intensidad de señal: No disponible (+0 de 60 pts).');
-    }
-
-    // Factor 2: Seguridad
-    if (security.type === 'Abierta') {
-      factors.push(
-        'Seguridad Abierta: +0 de 30 pts. Cualquier persona cercana podría interceptar datos no cifrados.'
-      );
-    } else if (security.type === 'WEP') {
-      factors.push(
-        'Seguridad WEP obsoleta: +5 de 30 pts. Se recomienda evitarla salvo que no exista otra alternativa.'
-      );
-    } else {
-      factors.push(
-        `Seguridad ${security.type}: aporta +${security.points} de 30 pts (${security.description.toLowerCase()}).`
-      );
-    }
-
-    // Factor 3: Banda de frecuencia
-    factors.push(freq.explanation);
-
-    // Nota sobre acceso a Internet sin inventar datos
     const isCurrentNet =
       currentConnectedSsid &&
       currentConnectedSsid !== 'No disponible' &&
       net.ssid.trim() === currentConnectedSsid.trim();
 
-    const internetVerifyNote = net.isDemo
-      ? net.demoQualityDescription ||
-        'Calidad estimada de demostración (sin prueba activa de Internet)'
-      : isCurrentNet
-      ? 'Red conectada actualmente en este teléfono'
-      : 'Acceso a Internet y velocidad: No disponible sin conectarse a la red';
+    const internetVerifyNote = isCurrentNet ? 'Conectado ahora' : 'No disponible';
 
-    // Etiqueta preliminar (la mejor red segura recibirá "Recomendada" tras ordenar)
     let badge: RecommendationBadge = 'Opción aceptable';
     if (signal.qualityLabel === 'Débil' || (net.rssi !== null && net.rssi < -78)) {
       badge = 'Señal débil';
@@ -268,7 +243,6 @@ export function scoreAndRankNetworks(
     };
   });
 
-  // Ordenar de mayor a menor puntaje (y en caso de empate, por mayor señal RSSI)
   scored.sort((a, b) => {
     if (b.score !== a.score) {
       return b.score - a.score;
@@ -278,7 +252,6 @@ export function scoreAndRankNetworks(
     return rssiB - rssiA;
   });
 
-  // Asignar la etiqueta "Recomendada" a la mejor red que tenga puntaje >= 65 y no sea insegura ni débil
   const topCandidate = scored.find(
     (item) =>
       item.score >= 65 &&
